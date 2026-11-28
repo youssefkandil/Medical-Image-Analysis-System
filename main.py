@@ -1,5 +1,7 @@
 import pygame
+import math
 from canvas import Canvas
+from algorithms.line_algorithms import drawDDA, drawBresenham
 
 pygame.init()
 
@@ -63,6 +65,12 @@ brush_color = RED
 drawing = False
 previous_point = None
 selected_pixel = None
+
+# Line measurement tool
+line_mode = False
+line_algorithm = "DDA"
+line_start = None
+line_length = None
 
 # ==========================================
 # LAYOUT
@@ -202,7 +210,23 @@ while running:
 
             mods = pygame.key.get_mods()
 
-            if event.key == pygame.K_g:
+            if event.key == pygame.K_l:
+
+                line_mode = not line_mode
+                line_start = None
+                line_length = None
+                drawing = False
+                previous_point = None
+
+            elif event.key == pygame.K_1:
+
+                line_algorithm = "DDA"
+
+            elif event.key == pygame.K_2:
+
+                line_algorithm = "Bresenham"
+
+            elif event.key == pygame.K_g:
 
                 canvas.show_grid = not canvas.show_grid
 
@@ -283,17 +307,54 @@ while running:
 
                     if point is not None:
 
-                        canvas.saveState()
-
-                        drawing = True
-                        previous_point = point
                         selected_pixel = point
 
-                        canvas.setPixel(
-                            point[0],
-                            point[1],
-                            brush_color
-                        )
+                        if line_mode:
+
+                            if line_start is None:
+
+                                line_start = point
+                                line_length = None
+
+                            else:
+
+                                x1, y1 = line_start
+                                x2, y2 = point
+
+                                # Save one undo state for the whole measured line.
+                                canvas.saveState()
+
+                                if line_algorithm == "DDA":
+                                    drawDDA(
+                                        canvas,
+                                        x1, y1,
+                                        x2, y2,
+                                        brush_color
+                                    )
+                                else:
+                                    drawBresenham(
+                                        canvas,
+                                        x1, y1,
+                                        x2, y2,
+                                        brush_color
+                                    )
+
+                                line_length = math.hypot(x2 - x1, y2 - y1)
+                                line_start = None
+                                canvas.updateSurface()
+
+                        else:
+
+                            canvas.saveState()
+
+                            drawing = True
+                            previous_point = point
+
+                            canvas.setPixel(
+                                point[0],
+                                point[1],
+                                brush_color
+                            )
 
         if event.type == pygame.MOUSEBUTTONUP:
 
@@ -748,6 +809,19 @@ while running:
             "coordinates and RGB values.",
             875, 574, font_tiny, MUTED
         )
+
+    # Line measurement information
+    if line_mode:
+        draw_text(
+            f"Line tool: {line_algorithm}",
+            875, 650, font_tiny, TEAL
+        )
+
+    if line_length is not None:
+        draw_text(
+            f"Line length: {line_length:.2f} px",
+            875, 700, font_small, TEAL
+        )
     # ======================================
     # FOOTER
     # ======================================
@@ -778,6 +852,11 @@ while running:
     draw_text(
         "+ / - : Zoom",
         365, 757, font_tiny, MUTED
+    )
+
+    draw_text(
+        "L: Line Tool | 1: DDA | 2: Bresenham",
+        500, 757, font_tiny, MUTED
     )
 
     draw_text(
