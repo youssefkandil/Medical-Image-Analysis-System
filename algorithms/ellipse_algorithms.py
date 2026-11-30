@@ -70,7 +70,8 @@ def drawEllipse(canvas, cx, cy, rx, ry, color):
             p2 += rx2 - dy + dx
 
 
-# Bresenham Line Algorithm (Helper)
+# Bresenham Line Algorithm
+# Tie-break conditions match the proposal's example
 def _drawLineBresenham(canvas, x1, y1, x2, y2, color):
 
     dx = abs(x2 - x1)
@@ -91,11 +92,11 @@ def _drawLineBresenham(canvas, x1, y1, x2, y2, color):
 
         e2 = 2 * error
 
-        if e2 > -dy:
+        if e2 >= -dy:
             error -= dy
             x1 += sx
 
-        if e2 < dx:
+        if e2 <= dx:
             error += dx
             y1 += sy
 
@@ -132,3 +133,4 @@ def drawRhombus(canvas, cx, cy, rx, ry, color):
         canvas, left[0], left[1],
         top[0], top[1], color
     )
+
