@@ -1,3 +1,4 @@
+import math
 
 def drawDDA(canvas, x1, y1, x2, y2, color):
     """
@@ -28,8 +29,8 @@ def drawDDA(canvas, x1, y1, x2, y2, color):
     for _ in range(steps + 1):
 
         canvas.setPixel(
-            round(x),
-            round(y),
+            math.floor(x + 0.5),
+            math.floor(y + 0.5),
             color
         )
 
@@ -75,6 +76,6 @@ def drawBresenham(canvas, x1, y1, x2, y2, color):
             x += sx
 
         # Move in the y direction
-        if e2 < dx:
+        if e2 <= dx:
             error += dx
             y += sy
