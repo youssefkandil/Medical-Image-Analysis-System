@@ -55,5 +55,20 @@ class PixelBuffer:
     # Restore pixel matrix
     def restoreImage(self, image):
 
-        if image.shape == self.pixels.shape:
+        image = np.asarray(image)
+
+        if image.ndim != 3 or image.shape[2] != 3:
+            raise ValueError("image must have shape (height, width, 3)")
+        if image.dtype != np.uint8:
+            raise ValueError("image must use uint8 RGB values")
+
+        height, width = image.shape[:2]
+        if height == 0 or width == 0:
+            raise ValueError("image dimensions must be positive")
+
+        if image.shape != self.pixels.shape:
+            self.width = width
+            self.height = height
+            self.pixels = image.copy()
+        else:
             self.pixels[:] = image

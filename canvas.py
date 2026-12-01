@@ -116,8 +116,10 @@ class Canvas:
     def setOriginalImage(self, image):
 
         self.buffer.restoreImage(image)
+        self.width = self.buffer.width
+        self.height = self.buffer.height
 
-        self.original_image = image.copy()
+        self.original_image = self.buffer.getImageCopy()
 
         self.undo_stack.clear()
         self.redo_stack.clear()
