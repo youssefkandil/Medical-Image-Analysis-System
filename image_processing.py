@@ -1,10 +1,4 @@
-"""Medical-image loading and pixel preparation helpers.
-
-Images returned by this module use NumPy's (height, width, channels) layout,
-with RGB channel order and uint8 values from 0 to 255. The functions keep
-the pixel data independent of the Pygame display so segmentation algorithms
-can work directly on the same array.
-"""
+"""Load medical images and prepare their pixel data."""
 
 from pathlib import Path
 
@@ -16,7 +10,7 @@ SUPPORTED_IMAGE_FORMATS = {".png", ".jpg", ".jpeg", ".bmp"}
 
 
 def _as_rgb_image(image):
-    """Validate an image array and return an RGB uint8 copy."""
+    """Return a validated RGB uint8 copy of an image array."""
     array = np.asarray(image)
 
     if array.ndim == 2:
@@ -24,8 +18,6 @@ def _as_rgb_image(image):
     elif array.ndim == 3 and array.shape[2] == 1:
         array = np.repeat(array, 3, axis=2)
     elif array.ndim == 3 and array.shape[2] == 4:
-        # Composite transparent pixels against white, as medical viewers
-        # typically do when displaying images without an alpha channel.
         rgba = array.astype(np.float64)
         alpha = rgba[:, :, 3:4] / 255.0
         array = rgba[:, :, :3] * alpha + 255.0 * (1.0 - alpha)
@@ -44,11 +36,7 @@ def _as_rgb_image(image):
 
 
 def loadMedicalImage(path):
-    """Load a PNG, JPG/JPEG, or BMP file as an ``(H, W, 3)`` RGB array.
-
-    Pygame decodes the file; the returned NumPy array is a standalone copy,
-    so callers may safely edit it without changing the loaded surface.
-    """
+    """Load a PNG, JPG/JPEG, or BMP file as an RGB NumPy array."""
     image_path = Path(path).expanduser()
     if image_path.suffix.lower() not in SUPPORTED_IMAGE_FORMATS:
         formats = ", ".join(sorted(SUPPORTED_IMAGE_FORMATS))
@@ -69,12 +57,7 @@ def loadMedicalImage(path):
 
 
 def toGrayscale(image):
-    """Convert grayscale, RGB, or RGBA pixels to uint8 grayscale.
-
-    RGB luminance is computed as ``0.299 R + 0.587 G + 0.114 B``. This
-    matches human brightness perception better than taking a simple mean.
-    The input array is never modified.
-    """
+    """Convert a grayscale, RGB, or RGBA image to uint8 grayscale."""
     rgb = _as_rgb_image(image).astype(np.float64)
     gray = (
         0.299 * rgb[:, :, 0]
@@ -85,7 +68,7 @@ def toGrayscale(image):
 
 
 def grayscaleToRGB(image):
-    """Expand a 2D grayscale image to an RGB array for the Canvas."""
+    """Expand a grayscale image to three RGB channels."""
     gray = np.asarray(image)
     if gray.ndim != 2:
         raise ValueError("grayscale image must have shape (H, W)")
@@ -98,11 +81,7 @@ def grayscaleToRGB(image):
 
 
 def loadImageIntoCanvas(canvas, path):
-    """Load an image, install it as the Canvas's original image, and return it.
-
-    The Canvas dimensions become the image dimensions. Its undo history is
-    cleared because a newly opened file starts a new editing session.
-    """
+    """Load an image into a Canvas and return its RGB array."""
     image = loadMedicalImage(path)
     canvas.setOriginalImage(image)
     return image
