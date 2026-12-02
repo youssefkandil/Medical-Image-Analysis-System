@@ -1,7 +1,12 @@
 import pygame
 import math
+from measurements import count_cells
 from canvas import Canvas
 from algorithms.line_algorithms import drawDDA, drawBresenham
+import numpy as np
+from PIL import Image
+import tkinter as tk
+from tkinter import filedialog
 
 pygame.init()
 
@@ -58,6 +63,136 @@ CANVAS_WIDTH = 500
 CANVAS_HEIGHT = 500
 
 canvas = Canvas(CANVAS_WIDTH, CANVAS_HEIGHT)
+loaded_image = None
+cell_analysis_result = None
+def load_test_image():
+    global loaded_image, cell_analysis_result
+
+    root = tk.Tk()
+    root.withdraw()
+
+    root.attributes("-topmost", True)
+
+    file_path = filedialog.askopenfilename(
+        title="Select Medical Image",
+        filetypes=[
+            ("Image Files", "*.png *.jpg *.jpeg *.bmp"),
+            ("All Files", "*.*")
+        ]
+    )
+
+    root.destroy()
+
+    if not file_path:
+        return
+
+    try:
+        image = Image.open(file_path).convert("RGB")
+
+        loaded_image = np.array(image, dtype=np.uint8)
+
+        cell_analysis_result = None
+
+        canvas.setOriginalImage(loaded_image)
+
+    except Exception as error:
+        print("Error loading image:", error)
+
+
+def analyze_cells():
+    global cell_analysis_result
+
+    if loaded_image is None:
+        print("No image loaded. Please load an image first.")
+        return
+
+    result = count_cells(
+        loaded_image,
+        return_labels=True
+    )
+
+    cell_analysis_result = result
+
+    labels = result["labels"]
+    visualization = loaded_image.copy()
+
+    colors = [
+        (255, 90, 100),
+        (50, 180, 255),
+        (60, 220, 150),
+        (180, 120, 255),
+        (255, 190, 70),
+    ]
+
+    cell_ids = np.unique(labels)
+    cell_ids = cell_ids[cell_ids > 0]
+
+    for cell_id in cell_ids:
+        mask = labels == cell_id
+        color = colors[(int(cell_id) - 1) % len(colors)]
+        visualization[mask] = color
+
+    canvas.setOriginalImage(visualization)
+
+
+def draw_cell_analysis_results():
+
+    result_panel = pygame.Rect(855, 438, 310, 130)
+    draw_panel(result_panel, CARD, 12)
+
+    draw_section_title(
+        "CELL ANALYSIS RESULTS", 870, 450
+    )
+
+    if cell_analysis_result is None:
+
+        draw_text(
+            "No analysis performed yet.",
+            870, 485, font_tiny, MUTED
+        )
+
+        draw_text(
+            "Load an image and click Analyze Cells.",
+            870, 510, font_tiny, MUTED
+        )
+
+        return
+
+    result = cell_analysis_result
+
+    draw_text(
+        f"Total Cells: {result['cell_count']}",
+        870, 480, font_small, TEAL
+    )
+
+    y = 505
+    max_visible = 2
+
+    for index, area in enumerate(
+        result["cell_areas"][:max_visible], start=1
+    ):
+
+        percentage = (
+            area / (loaded_image.shape[0] * loaded_image.shape[1])
+        ) * 100
+
+        draw_text(
+            f"Cell {index}: {area} px ({percentage:.1f}%)",
+            870, y, font_tiny, WHITE
+        )
+
+        y += 22
+
+    remaining = len(result["cell_areas"]) - max_visible
+
+    if remaining > 0:
+
+        draw_text(
+            f"+ {remaining} more cells",
+            870, y, font_tiny, MUTED
+        )
+
+
 
 canvas.show_grid = True
 
@@ -85,7 +220,8 @@ VIEW_AREA = pygame.Rect(220, 175, 590, 540)
 buttons = {
     "clear": pygame.Rect(860, 182, 145, 34),
     "reset": pygame.Rect(1015, 182, 145, 34),
-
+    "load_image": pygame.Rect(620, 105, 185, 30),
+"analyze_cells": pygame.Rect(620, 140, 185, 30),
     "zoom_in": pygame.Rect(860, 250, 85, 34),
     "zoom_out": pygame.Rect(955, 250, 85, 34),
     "undo": pygame.Rect(1050, 250, 110, 34),
@@ -263,7 +399,14 @@ while running:
 
                     canvas.reset()
                     selected_pixel = None
+                    
+                elif buttons["load_image"].collidepoint(pos):
+                    load_test_image()
+                    selected_pixel = None
 
+                elif buttons["analyze_cells"].collidepoint(pos):
+                    analyze_cells()
+                        
                 elif buttons["zoom_in"].collidepoint(pos):
 
                     canvas.zoomIn()
@@ -542,7 +685,16 @@ while running:
         "Medical Image Workspace",
         225, 143, font_tiny, MUTED
     )
-
+    draw_button(
+    buttons["load_image"],
+    "Load Image",
+    accent=BLUE
+)
+    draw_button(
+    buttons["analyze_cells"],
+    "Analyze Cells",
+    accent=GREEN
+)    
     # Canvas background
     pygame.draw.rect(
         screen,
@@ -601,6 +753,7 @@ while running:
 
     draw_button(buttons["clear"], "Clear")
     draw_button(buttons["reset"], "Reset")
+    
 
     # View controls
     draw_section_title(
@@ -646,24 +799,28 @@ while running:
         1030, 398, font_tiny, MUTED
     )
 
+# ==========================================
+# CELL ANALYSIS RESULTS
+# ==========================================
+    draw_cell_analysis_results()
     # ======================================
     # PIXEL INSPECTOR
     # ======================================
 
-    inspector = pygame.Rect(855, 438, 310, 282)
+    inspector = pygame.Rect(855, 580, 310, 140)
 
     draw_panel(inspector, CARD, 12)
 
     draw_text(
         "PIXEL INSPECTOR",
-        875, 452, font_heading
+        875, 590, font_heading
     )
 
     pygame.draw.line(
         screen,
         BORDER,
-        (875, 482),
-        (1145, 482),
+        (875, 620),
+        (1145, 620),
         1
     )
 
@@ -681,65 +838,65 @@ while running:
 
             draw_text(
                 f"X Coordinate: {x}",
-                875, 498, font_small
+                875, 630, font_small
             )
 
             draw_text(
                 f"Y Coordinate: {y}",
-                875, 525, font_small
+                875, 653, font_small
             )
 
             draw_text(
                 f"RED     {r}",
-                875, 565, font_small, RED
+                875, 680, font_small, RED
             )
 
             draw_text(
                 f"GREEN   {g}",
-                875, 595, font_small, GREEN
+                875, 680, font_small, GREEN
             )
 
             draw_text(
                 f"BLUE    {b}",
-                875, 625, font_small, BLUE
+                875, 680, font_small, BLUE
             )
 
             # RGB preview
             pygame.draw.rect(
                 screen,
                 (r, g, b),
-                pygame.Rect(1080, 515, 55, 55),
+                pygame.Rect(1080, 630, 55, 35),
                 border_radius=9
             )
 
             pygame.draw.rect(
                 screen,
                 WHITE,
-                pygame.Rect(1080, 515, 55, 55),
+                pygame.Rect(1080, 630, 55, 35),
                 1,
                 border_radius=9
             )
 
             draw_text(
                 f"RGB ({r}, {g}, {b})",
-                875, 675, font_tiny, MUTED
+                875, 700, font_tiny, MUTED
             )
 
     else:
 
         draw_text(
             "No pixel selected",
-            875, 512, font_small, MUTED
+            875, 638, font_small, MUTED
         )
 
         draw_text(
             "Click on the image to inspect",
-            875, 548, font_tiny, MUTED
+            875, 663, font_tiny, MUTED
         )
 
         draw_text(
             "coordinates and RGB values.",
-            875, 574, font_tiny, MUTED
+            875, 685, font_tiny, MUTED
         )
 
     # Line measurement information
