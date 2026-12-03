@@ -1,0 +1,10 @@
+﻿Category,Item,Value,Unit
+Project,Name,Medical Image Analysis System,
+Image,Filename,test_cells.png,
+Analysis,Generated at,2026-12-03T16:23:30+02:00,
+Image,Width,300,px
+Image,Height,200,px
+Transformation,1. Type,Translation,
+Transformation,1. tx,10.0,
+Transformation,1. ty,10.0,
+Transformation,1. unit,px,
