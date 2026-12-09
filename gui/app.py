@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog
@@ -22,15 +23,13 @@ from algorithms.filling import CONNECTIVITY_4, CONNECTIVITY_8, findFloodRegion, 
 from algorithms.line_algorithms import drawBresenham, drawDDA
 from algorithms.transformations import (
     applyMatrixToImage,
-    rotateImage,
     rotationMatrix,
-    scaleImage,
     scalingMatrix,
-    translateImage,
     translationMatrix,
 )
 from core import Canvas
 from processing.image_processing import grayscaleToRGB, loadMedicalImage, toGrayscale
+from processing.selection_layer import SelectionLayer
 from analysis.measurements import (
     calculate_area,
     calculate_area_percentage,
@@ -49,19 +48,19 @@ class MedicalImageAnalysisApp:
     LEFT_WIDTH = 226
     RIGHT_WIDTH = 304
 
-    BG = (243, 247, 246)
-    HEADER = (10, 62, 58)
-    PANEL = (255, 255, 255)
-    CANVAS_BG = (231, 238, 237)
-    INK = (27, 45, 45)
-    MUTED = (104, 124, 123)
-    BORDER = (214, 225, 223)
-    TEAL = (13, 126, 117)
-    TEAL_LIGHT = (226, 244, 241)
-    BLUE = (51, 112, 177)
-    ORANGE = (213, 126, 55)
-    RED = (189, 68, 67)
-    GREEN = (44, 139, 98)
+    BG = (12, 18, 29)
+    HEADER = (18, 27, 42)
+    PANEL = (23, 34, 51)
+    CANVAS_BG = (31, 45, 64)
+    INK = (242, 247, 255)
+    MUTED = (151, 170, 193)
+    BORDER = (49, 69, 91)
+    TEAL = (36, 220, 194)
+    TEAL_LIGHT = (32, 61, 70)
+    BLUE = (65, 145, 255)
+    ORANGE = (255, 190, 80)
+    RED = (255, 91, 105)
+    GREEN = (54, 205, 145)
 
     TOOL_GROUPS = (
         ("DRAWING ALGORITHMS", (
@@ -132,6 +131,7 @@ class MedicalImageAnalysisApp:
         self.ellipse_result = None
         self.region_result = None
         self.region_overlay_enabled = False
+        self.layer_state = None
         self.cell_result = None
         self.action_history = []
         self.redo_actions = []
@@ -201,7 +201,7 @@ class MedicalImageAnalysisApp:
             self.view_rect.height / max(1, self.canvas.height),
         )
         max_fit = 2.0 if self.current_filename else 1.0
-        self.zoom = max(0.05, min(max_fit, fit))
+        self.zoom = min(max_fit, fit)
         self.pan_x = 0.0
         self.pan_y = 0.0
         self.canvas.zoom = self.zoom
@@ -515,6 +515,7 @@ class MedicalImageAnalysisApp:
 
     def _fill_region(self, x, y):
         try:
+            background = self._image_background(self.canvas.buffer.pixels)
             result = floodFill(
                 self.canvas,
                 x,
@@ -523,30 +524,44 @@ class MedicalImageAnalysisApp:
                 tolerance=self._tolerance_value(),
                 connectivity=self.connectivity,
             )
-            self.region_result = result
-            self.region_overlay_enabled = False
-            self.selected_pixel = (x, y)
-            if result.changed:
-                self._record_action({"kind": "fill", "tool": "Flood Fill"})
-                self._invalidate_results(keep_region=True)
-                self.canvas.updateSurface()
-                self.status = f"Flood fill changed {result.count} pixels."
-            elif result.success:
-                self.status = f"Region contains {result.count} pixels; no pixels needed changing."
-            else:
+            if not result.success:
                 self.status = result.reason or "Seed is outside the image."
+                return
+            layer = SelectionLayer.extract(
+                self.canvas.buffer.pixels, result.mask, result.bounding_box, background,
+            )
+            state = (layer, result)
+            if result.changed:
+                self._record_action({"kind": "fill", "tool": "Flood Fill", "layer_after": state})
+                self._invalidate_results(keep_region=True)
+            self.selected_pixel = (x, y)
+            self.layer_state = state
+            self.region_result = result
+            self.region_overlay_enabled = True
+            self.status = f"{result.count} pixels selected. Transforms move this filled region."
         except (TypeError, ValueError) as error:
             self.status = f"Flood Fill failed: {error}"
 
     def _select_region(self, x, y):
         try:
+            if (
+                self.layer_state is not None and self.canvas.isInside(x, y)
+                and self.layer_state[1].mask[y, x]
+            ):
+                self.region_result = self.layer_state[1]
+                self.region_overlay_enabled = True
+                self.status = "Moving selection is active."
+                return
+            selection_image = self.canvas.buffer.pixels
             result = findFloodRegion(
-                self.canvas.buffer.pixels,
+                selection_image,
                 x,
                 y,
                 tolerance=self._tolerance_value(),
                 connectivity=self.connectivity,
             )
+            if self.layer_state is not None and result.success:
+                self.layer_state = None
             self.region_result = result
             self.region_overlay_enabled = result.success
             self.status = (
@@ -588,19 +603,20 @@ class MedicalImageAnalysisApp:
 
     def _apply_transform(self):
         try:
-            selected = (
+            selected = self.layer_state is not None or (
                 self.region_result is not None
+                and self.region_overlay_enabled
                 and self.region_result.success
                 and bool(self.region_result.mask.any())
             )
             transformed_mask = None
+            next_layer = None
+            center = self._selection_center() if selected else (
+                (self.canvas.width - 1) / 2, (self.canvas.height - 1) / 2,
+            )
             if self.active_tool == "translate":
                 tx, ty = float(self.fields["tx"]), float(self.fields["ty"])
                 matrix = translationMatrix(tx, ty)
-                if selected:
-                    image, transformed_mask = self._transform_selected_region(matrix)
-                else:
-                    image = translateImage(self.canvas.buffer.pixels, tx, ty)
                 operation = {
                     "kind": "transform",
                     "name": "Translation",
@@ -613,12 +629,7 @@ class MedicalImageAnalysisApp:
                 }
             elif self.active_tool == "scale":
                 sx, sy = float(self.fields["sx"]), float(self.fields["sy"])
-                if selected:
-                    x0, y0, x1, y1 = self.region_result.bounding_box
-                    matrix = scalingMatrix(sx, sy, (x0 + x1) / 2, (y0 + y1) / 2)
-                    image, transformed_mask = self._transform_selected_region(matrix)
-                else:
-                    image = scaleImage(self.canvas.buffer.pixels, sx, sy)
+                matrix = scalingMatrix(sx, sy, *center)
                 operation = {
                     "kind": "transform",
                     "name": "Scaling",
@@ -630,12 +641,7 @@ class MedicalImageAnalysisApp:
                 }
             elif self.active_tool == "rotate":
                 angle = float(self.fields["angle"])
-                if selected:
-                    x0, y0, x1, y1 = self.region_result.bounding_box
-                    matrix = rotationMatrix(angle, (x0 + x1) / 2, (y0 + y1) / 2)
-                    image, transformed_mask = self._transform_selected_region(matrix)
-                else:
-                    image = rotateImage(self.canvas.buffer.pixels, angle)
+                matrix = rotationMatrix(angle, *center)
                 operation = {
                     "kind": "transform",
                     "name": "Rotation",
@@ -647,79 +653,88 @@ class MedicalImageAnalysisApp:
                 }
             else:
                 return
+            if selected:
+                image, transformed_mask, next_layer = self._transform_selected_region(matrix)
+            else:
+                previous = self.action_history[-1] if self.action_history else {}
+                state = previous.get("whole_transform")
+                if state is None:
+                    source = self.canvas.buffer.getImageCopy()
+                    background = self._image_background(source)
+                else:
+                    source, previous_matrix, background = state
+                    matrix = matrix @ previous_matrix
+                image = applyMatrixToImage(source, matrix, background=background)
+                operation["whole_transform"] = (source, matrix, background)
             self._apply_image_edit(image, operation, keep_region=selected)
             if selected and transformed_mask is not None:
                 self._update_selected_region(transformed_mask)
+                self.layer_state = (next_layer, self.region_result)
+                operation["layer_after"] = self.layer_state
             target = "selected region" if selected else "whole image"
             self.status = f"{operation['name']} applied to the {target}."
+            if next_layer is not None and not transformed_mask.any():
+                self.status += " Selection is outside the image. Move it back or undo."
         except (TypeError, ValueError, OverflowError) as error:
             self.status = f"Transformation failed: {error}"
 
     def _transform_selected_region(self, matrix):
-        """Transform only selected pixels and preserve unrelated image pixels."""
-        source = self.canvas.buffer.pixels
-        mask = self.region_result.mask.astype(bool)
-        background = self._selection_background(source, mask)
-        isolated = np.where(mask[:, :, None], source, background).astype(np.uint8)
-        moved_pixels = applyMatrixToImage(isolated, matrix, background=background)
-        moved_mask = applyMatrixToImage(
-            mask.astype(np.uint8), matrix, background=0
-        ).astype(bool)
+        if self.layer_state is not None:
+            layer, _ = self.layer_state
+        else:
+            source = self.canvas.buffer.pixels
+            mask = self.region_result.mask
+            layer = SelectionLayer.extract(
+                source, mask, self.region_result.bounding_box, self._image_background(source),
+            )
+        return layer.transform(matrix)
 
-        output = source.copy()
-        output[mask] = background
-        output[moved_mask] = moved_pixels[moved_mask]
-        return output, moved_mask
+    def _selection_center(self):
+        if self.layer_state is not None:
+            return self.layer_state[0].center
+        x0, y0, x1, y1 = self.region_result.bounding_box
+        return (x0 + x1) / 2, (y0 + y1) / 2
 
     @staticmethod
-    def _selection_background(image, mask):
-        """Estimate a local background from a three-pixel ring around the ROI."""
-        expanded = mask.copy()
-        height, width = mask.shape
-        for _ in range(3):
-            padded = np.pad(expanded, 1, mode="constant", constant_values=False)
-            grown = np.zeros_like(expanded)
-            for dy in range(3):
-                for dx in range(3):
-                    grown |= padded[dy:dy + height, dx:dx + width]
-            expanded = grown
-
-        ring = expanded & ~mask
-        if ring.any():
-            colors, counts = np.unique(image[ring], axis=0, return_counts=True)
-        else:
-            border = np.concatenate((image[0], image[-1], image[:, 0], image[:, -1]))
-            colors, counts = np.unique(border, axis=0, return_counts=True)
-        return colors[int(np.argmax(counts))].astype(np.uint8)
+    def _image_background(image):
+        """Estimate the image's outside color from the most common border pixel."""
+        border = np.concatenate((image[0], image[-1], image[:, 0], image[:, -1]))
+        colors, counts = np.unique(border, axis=0, return_counts=True)
+        return tuple(int(channel) for channel in colors[int(np.argmax(counts))])
 
     def _update_selected_region(self, mask):
-        mask = np.asarray(mask, dtype=bool)
-        self.region_result.mask = mask
-        self.region_result.count = int(np.count_nonzero(mask))
         ys, xs = np.nonzero(mask)
+        bounds = None
         if len(xs):
-            self.region_result.bounding_box = (
-                int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())
-            )
-            self.region_result.success = True
-            self.region_overlay_enabled = True
-        else:
-            self.region_result.bounding_box = None
-            self.region_result.success = False
-            self.region_overlay_enabled = False
+            bounds = (int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max()))
+        self.region_result = replace(
+            self.region_result, mask=mask, count=len(xs),
+            bounding_box=bounds,
+        )
+        self.region_overlay_enabled = True
 
     def _apply_image_edit(self, image, operation, keep_region=False):
         pixels = np.asarray(image)
         if pixels.dtype != np.uint8 or pixels.ndim != 3 or pixels.shape[2] != 3:
             raise ValueError("Image operation did not return RGB uint8 pixels.")
         self.canvas.saveState()
+        old_size = self.canvas.buffer.getDimensions()
         self.canvas.buffer.restoreImage(pixels)
         self.canvas.updateSurface()
         self._record_action(operation)
         self._invalidate_results(keep_region=keep_region)
+        if self.canvas.buffer.getDimensions() != old_size:
+            self._fit_image_to_view()
 
     def _record_action(self, operation):
+        if self.layer_state is not None:
+            operation["layer_before"] = self.layer_state
         self.action_history.append(operation)
+        if len(self.action_history) > 30:
+            expired = self.action_history[-31]
+            expired.pop("layer_before", None)
+            expired.pop("layer_after", None)
+            expired.pop("whole_transform", None)
         self.redo_actions.clear()
 
     def _invalidate_results(self, keep_region=False):
@@ -729,6 +744,7 @@ class MedicalImageAnalysisApp:
         self.circle_result = None
         self.ellipse_result = None
         if not keep_region:
+            self.layer_state = None
             self.region_result = None
             self.region_overlay_enabled = False
 
@@ -736,21 +752,39 @@ class MedicalImageAnalysisApp:
         if not self.canvas.undo_stack:
             self.status = "Nothing to undo."
             return
+        old_size = self.canvas.buffer.getDimensions()
         self.canvas.undo()
+        action = {}
         if self.action_history:
-            self.redo_actions.append(self.action_history.pop())
+            action = self.action_history.pop()
+            self.redo_actions.append(action)
         self._invalidate_results()
+        self._restore_layer(action.get("layer_before"))
+        if self.canvas.buffer.getDimensions() != old_size:
+            self._fit_image_to_view()
         self.status = "Last image edit undone."
 
     def _redo(self):
         if not self.canvas.redo_stack:
             self.status = "Nothing to redo."
             return
+        old_size = self.canvas.buffer.getDimensions()
         self.canvas.redo()
+        action = {}
         if self.redo_actions:
-            self.action_history.append(self.redo_actions.pop())
+            action = self.redo_actions.pop()
+            self.action_history.append(action)
         self._invalidate_results()
+        self._restore_layer(action.get("layer_after"))
+        if self.canvas.buffer.getDimensions() != old_size:
+            self._fit_image_to_view()
         self.status = "Image edit restored."
+
+    def _restore_layer(self, state):
+        if state is not None:
+            self.layer_state = state
+            self.region_result = state[1]
+            self.region_overlay_enabled = True
 
     def _reset_image(self):
         if self.canvas.original_image is None:
@@ -759,6 +793,7 @@ class MedicalImageAnalysisApp:
         self.canvas.reset()
         self._record_action({"kind": "reset", "name": "Reset to source"})
         self._invalidate_results()
+        self._fit_image_to_view()
         self.status = "Working image reset to the loaded source."
 
     def _open_image(self):
@@ -865,7 +900,9 @@ class MedicalImageAnalysisApp:
     def _zoom_at(self, position, factor):
         self._layout()
         old_zoom = self.zoom
-        new_zoom = max(0.05, min(8.0, old_zoom * factor))
+        fit = min(self.view_rect.width / self.canvas.width,
+                  self.view_rect.height / self.canvas.height)
+        new_zoom = max(min(0.05, fit), min(8.0, old_zoom * factor))
         if new_zoom == old_zoom:
             return
         image_x = (position[0] - self.display_rect.left) / old_zoom
@@ -881,7 +918,7 @@ class MedicalImageAnalysisApp:
 
     def _composite_surface(self):
         pixels = self.canvas.buffer.pixels.copy()
-        if self.region_result is not None and self.region_overlay_enabled and self.region_result.success:
+        if self.layer_state is None and self.region_overlay_enabled and self.region_result.success:
             mask = self.region_result.mask
             alpha = 0.42
             color = np.asarray(self.brush_color, dtype=np.float64)
@@ -1064,8 +1101,8 @@ class MedicalImageAnalysisApp:
             else:
                 y = self._draw_field("angle", "Angle (degrees)", x, y, 68)
             target_hint = (
-                "Target: selected region"
-                if self.region_result is not None and self.region_result.success
+                "Target: selected region (moves over the image)"
+                if self.region_overlay_enabled
                 else "Target: whole image; select an area to isolate one cell"
             )
             self._text(target_hint, x, y + 1, self.font(9), self.MUTED)
@@ -1196,11 +1233,11 @@ class MedicalImageAnalysisApp:
 
     def _button(self, rect, label, active=False, compact=False, dark=False):
         if dark:
-            fill = (18, 93, 86) if active else (27, 82, 77)
-            border = (95, 166, 158)
-            color = (255, 255, 255)
+            fill = (23, 101, 94) if active else (31, 49, 66)
+            border = (74, 137, 137)
+            color = self.INK
         else:
-            fill = self.TEAL_LIGHT if active else (250, 252, 252)
+            fill = self.TEAL_LIGHT if active else (31, 45, 64)
             border = self.TEAL if active else self.BORDER
             color = self.TEAL if active else self.INK
         pygame.draw.rect(self.screen, fill, rect, border_radius=5)
