@@ -37,7 +37,7 @@ Cell analysis currently returns a cell count and a list of cell areas. The backe
 
 ## Architecture
 
-The team implementations remain intact and are grouped by responsibility. The application code, tests, generated sample assets, and source image fixtures each have a dedicated package or directory.
+The modules are grouped by team responsibility. The application code, tests, generated sample assets, and source image fixtures each have a dedicated package or directory.
 
 | Area | Responsibility | Team label |
 |---|---|---|
@@ -59,7 +59,7 @@ See [CONTRIBUTORS.md](CONTRIBUTORS.md) for the detailed responsibility map and G
 Medical-Image-Analysis-System/
 ├── algorithms/                    # Drawing, filling, and geometric transformations
 ├── core/                          # PixelBuffer and Canvas
-├── processing/                    # Medical image loading and grayscale conversion
+├── processing/                    # Image loading, grayscale conversion, and selection layers
 ├── analysis/                      # Measurements and cell analysis
 ├── gui/                           # Pygame application interface
 ├── reports/                       # CSV report export
@@ -68,6 +68,8 @@ Medical-Image-Analysis-System/
 ├── sample_images/                 # Preserved sample and test fixtures
 ├── screenshots/overview.png       # Pygame UI with computed cell-analysis results
 ├── main.py                        # Application launcher
+├── Start.cmd                      # Windows launcher after environment setup
+├── Presentation.pptx              # Project presentation
 ├── requirements.txt
 ├── CONTRIBUTORS.md
 ├── PROJECT_AUDIT.md
@@ -108,7 +110,7 @@ If the `py` launcher is unavailable, create the environment with `python -m venv
 .\.venv\Scripts\python.exe main.py
 ```
 
-This explicit interpreter path makes sure the application uses the dependencies installed in `.venv`. If you activate the environment first, you can also run `python main.py`. The window opens on a blank pixel canvas. Use **Open** to select an image. Closing the window exits the application.
+This explicit interpreter path makes sure the application uses the dependencies installed in `.venv`. If you activate the environment first, you can also run `python main.py`. On Windows, you can also double-click Start.cmd after setup. The dark workspace opens with a blank white canvas. Use **Open** to select an image. Closing the window exits the application.
 
 ## Using the workspace
 
@@ -116,11 +118,13 @@ This explicit interpreter path makes sure the application uses the dependencies 
 2. **Choose a tool.** Line tools, shapes, selection, processing, transformations, and measurements are grouped in the left panel.
 3. **Draw or measure.** Drag for lines and shapes; click two image points for distance or diameter; click a seed for area selection or Flood Fill.
 4. **Adjust region settings.** Flood Fill and Area Selection expose RGB tolerance and a 4/8-connectivity toggle in the properties panel.
-5. **Transform the working image or one selected region.** To transform the whole image, enter translation in pixels, horizontal/vertical scale factors, or a rotation angle and select Apply. To transform only a cell/region, first choose **Area Selection** and click inside it; then choose the transform and Apply. The **Ellipse** tool draws an ellipse and does not select its contents. Image coordinates start at the top-left, so positive X moves right, negative X left, positive Y down, and negative Y up. For example, set Horizontal to `0` and Vertical to `-20` to move the target up by 20 pixels. Click a numeric field, use Ctrl+A to replace its value, type the number, and press Enter. The loaded source remains available through Reset.
+5. **Move, scale, or rotate a selection.** Click a region with **Flood Fill** to color and select it, or use **Area Selection** to select its existing colors. Choose **Translation**, **Scaling**, or **Rotation**, enter the values, then click Apply. Positive X moves right and positive Y moves down. With no selection, the transform targets the whole image.
 6. **Navigate and inspect.** Use the zoom controls or mouse wheel to zoom, middle-drag to pan, and Grid to toggle the pixel guide. Hover over image pixels to read their coordinates and RGB values in the status bar.
 7. **Review and export.** The right panel displays values returned by the selected algorithm. Save Image exports the current image and visible region/measurement annotation; Export CSV writes only the results available in the session.
 
-Flood Fill changes the working image intentionally and can be undone. Area Selection computes a region and displays it as a translucent overlay; applying a transform while that selection is active moves/scales/rotates only the selected pixels on the working image. The selected pixels are separated from their old location using an estimated nearby background color, so the visual result can be imperfect on textured backgrounds. The loaded source image remains unchanged. Cell Analysis displays the backend's actual cell count and area list; it does not fabricate cell boundaries or a label image.
+Try moving the colored center of a cell in `sample_images/test_multicolor_cells.png` across a neighboring cell. The original footprint fills with the most frequent image-border color. As the selection moves away, the pixels it covered reappear. On textured images the estimated color can leave a visible patch.
+
+The canvas dimensions and zoom stay fixed during transforms. A selection retains its full pixels beyond the visible edges. Consecutive whole-image transforms also share a source, so reversing them can bring offscreen content back into view. Save Image exports the visible canvas. Reset restores the loaded image.
 
 ## Testing
 
@@ -151,7 +155,7 @@ Generated images are written to `sample_images/` regardless of the current worki
 
 ![Application workspace showing the bundled cell fixture and its computed results](screenshots/overview.png)
 
-This screenshot was captured from the running Pygame application using `sample_images/test_cells.png`. The displayed five-cell count and five areas were returned by the existing cell-analysis implementation during capture.
+The screenshot shows Cell Analysis on the bundled `test_varied_touching_cells.png` fixture.
 
 ## Current limitations
 
