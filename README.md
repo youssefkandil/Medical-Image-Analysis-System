@@ -66,7 +66,7 @@ Medical-Image-Analysis-System/
 ├── tests/                         # Unit and integration tests
 ├── scripts/                       # Synthetic sample-image generators
 ├── sample_images/                 # Preserved sample and test fixtures
-├── screenshots/overview-workspace.png       # Original application screenshot
+├── screenshots/overview-current.png       # Original application screenshot
 ├── main.py                        # Application launcher
 ├── Start.cmd                      # Windows launcher after environment setup
 ├── Presentation.pptx              # Project presentation
@@ -153,9 +153,9 @@ Generated images are written to `sample_images/` regardless of the current worki
 
 ## Screenshots
 
-![Application workspace showing region selection and translation on a multicolor cell image](screenshots/overview-workspace.png)
+![Medical Image Analysis System workspace with translation controls and a multicolor cell image](screenshots/overview-current.png)
 
-The screenshot shows a selected region being translated on the bundled `test_multicolor_cells.png` image.
+The screenshot shows `test_multicolor_cells.png` loaded with the Translation tool selected.
 
 ## Current limitations
 
