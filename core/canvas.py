@@ -35,12 +35,13 @@ class Canvas:
     # Update displayed image
     def updateSurface(self):
 
+        self.width, self.height = self.buffer.getDimensions()
         self.surface = pygame.surfarray.make_surface(
             self.buffer.pixels.swapaxes(0, 1)
         )
 
-        scaled_width = round(self.width * self.zoom)
-        scaled_height = round(self.height * self.zoom)
+        scaled_width = max(1, round(self.width * self.zoom))
+        scaled_height = max(1, round(self.height * self.zoom))
 
         self.display_surface = pygame.transform.scale(
             self.surface,
@@ -162,8 +163,7 @@ class Canvas:
 
         offset_x = mouseX - canvasX
         offset_y = mouseY - canvasY
-        display_width = round(self.width * self.zoom)
-        display_height = round(self.height * self.zoom)
+        display_width, display_height = self.display_surface.get_size()
 
         # Reject screen positions before rounding so a click just outside
         # the image cannot be pulled back onto its first row or column.
