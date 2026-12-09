@@ -518,7 +518,8 @@ def _expandedMatrix(m, width, height):
     return shift @ m, outWidth, outHeight
 
 
-def applyMatrixToImage(image, matrix, background=(255, 255, 255), expand=False):
+def applyMatrixToImage(image, matrix, background=(255, 255, 255), expand=False,
+                       *, output_size=None):
     """
     Transform an image (NumPy array, shape HxW or HxWxC) and return a NEW
     array of the same dtype. The input is never modified.
@@ -530,6 +531,7 @@ def applyMatrixToImage(image, matrix, background=(255, 255, 255), expand=False):
     expand=False keeps the original size (parts may be cropped);
     expand=True enlarges the output so the whole image fits.
     Pixels that come from outside the image get `background`.
+    Pass output_size=(width, height) for an explicit destination size.
     """
     source = np.asarray(image)
 
@@ -543,7 +545,13 @@ def applyMatrixToImage(image, matrix, background=(255, 255, 255), expand=False):
 
     m = _validateMatrix(matrix)
 
-    if expand:
+    if output_size is not None:
+        if expand:
+            raise ValueError("Use either expand or output_size.")
+        outWidth, outHeight = output_size
+        if min(outWidth, outHeight) <= 0 or outWidth * outHeight > MAX_IMAGE_PIXELS:
+            raise ValueError("Destination image size is outside supported limits.")
+    elif expand:
         m, outWidth, outHeight = _expandedMatrix(m, width, height)
     else:
         outWidth, outHeight = width, height
