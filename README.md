@@ -153,9 +153,9 @@ Generated images are written to `sample_images/` regardless of the current worki
 
 ## Screenshots
 
-![Application workspace showing the bundled cell fixture and its computed results](screenshots/overview.png)
+![Application workspace showing region selection and translation on a multicolor cell image](screenshots/overview.png)
 
-The screenshot shows Cell Analysis on the bundled `test_varied_touching_cells.png` fixture.
+The screenshot shows a selected region being translated on the bundled `test_multicolor_cells.png` image.
 
 ## Current limitations
 
