@@ -66,7 +66,7 @@ Medical-Image-Analysis-System/
 ├── tests/                         # Unit and integration tests
 ├── scripts/                       # Synthetic sample-image generators
 ├── sample_images/                 # Preserved sample and test fixtures
-├── screenshots/overview.png       # Pygame UI with computed cell-analysis results
+├── screenshots/overview-transforms.png       # Pygame UI with region translation
 ├── main.py                        # Application launcher
 ├── Start.cmd                      # Windows launcher after environment setup
 ├── Presentation.pptx              # Project presentation
@@ -153,7 +153,7 @@ Generated images are written to `sample_images/` regardless of the current worki
 
 ## Screenshots
 
-![Application workspace showing region selection and translation on a multicolor cell image](screenshots/overview.png)
+![Application workspace showing region selection and translation on a multicolor cell image](screenshots/overview-transforms.png)
 
 The screenshot shows a selected region being translated on the bundled `test_multicolor_cells.png` image.
 
